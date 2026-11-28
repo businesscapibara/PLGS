@@ -14211,13 +14211,16 @@ do
 				    local w = weaponFor(char)
 				    parts[#parts + 1] = w and ("Arma: " .. w) or "Desarmado"
 				end
-                local text = table.concat(parts, " | ")
+                local text = table.concat(parts, "\n")
                 local show = visible and text ~= ""
                 e.bb.Enabled = show
                 if show then
                     e.label.Text = text
                     e.label.TextColor3 = c
                     e.label.TextSize = cfg.textSize
+                    e.label.TextXAlignment = Enum.TextXAlignment.Center
+                    e.label.TextYAlignment = Enum.TextYAlignment.Center
+                    e.bb.Size = UDim2.new(0, 220, 0, math.max(24, #parts * (cfg.textSize + 4)))
                 end
             end
         end
