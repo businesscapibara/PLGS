@@ -1,15 +1,5 @@
 --[=[
-PLGS 5.2
-
-Base: Infinite Yield 6.4.2 completo com um terminal simples de comandos.
-- Infinite Yield 6.4.2 completo, com a GUI principal própria desativada.
-- Terminal simples para executar comandos IY: `iy <comando>` ou comando IY direto.
-- Botão X para minimizar e ícone para restaurar o terminal (asset 7008158106).
-- Removidos os comandos/remotes do Debug Terminal original e todo o código de aimbot.
-- Integrados: Gun Patcher (`gun`), Auto Escape manual (`escape`) e ESP novo (`esp`; o do IY segue em `iy esp`).
-Execução conforme seu ambiente: Command Bar no contexto Client durante Play.
-]=]
-
+PLGS v6.0
 -- ===================== INFINITE YIELD 6.4.2 =====================
 local __IYAlreadyLoaded = IY_LOADED and not _G.IY_DEBUG and type(cmds) == "table" and #cmds > 0 and type(execCmd) == "function"
 if not __IYAlreadyLoaded then
