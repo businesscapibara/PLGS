@@ -19406,10 +19406,13 @@ do
 	GUI:Notify("Skin Changer", "Menu v2.1 carregado! Aperte M para abrir/fechar.", 4)
 
 	do
-		-- ponte pro terminal PLGS (comando "skin"): expõe as MESMAS tabelas, não cópias
 		local env = (type(getgenv) == "function" and getgenv()) or _G
 		GUI.State = state
 		GUI.ArmasAlvo = armasAlvo
+		GUI.SkinsPorArma = skinsPorArma
+		GUI.AmbienteState = ambienteState
+		GUI.TracerState = tracerState
+		GUI.SonsKillstreak = sonsKillstreak
 		GUI.VerificarEAplicar = verificarEAplicarSkins
 		env.SkinChangerMenu = GUI
 	end
@@ -19449,6 +19452,8 @@ do
 end
 
 local CMDS = {
+	{cmd = "theme", desc = "Tema visual do terminal (theme help)", usage = "theme <preset|accent|bg|text|opacity|size|reset>", fn = function(args) return PLX.theme(args) end},
+	{cmd = "bind", desc = "Tecla de abrir/fechar o terminal (padrao G)", usage = "bind [tecla]", fn = function(args) return PLX.bind(args) end},
 	{cmd = "ui", desc = "Alternar modo de botões", usage = "ui [off]", fn = nil},
 	{cmd = "help", desc = "Mostrar ajuda", usage = "help [comando]", fn = nil},
 	{cmd = "clear", desc = "Limpar o terminal", usage = "clear", fn = nil},
@@ -20056,6 +20061,193 @@ local function importProfileCode(raw)
     savedProfiles[name] = decoded
     local ok, err = applyProfile(decoded)
     if not ok then error(err) end
+    return true
+end
+
+-- ── Tema + keybind ───────────────────────────────────────────
+local THEME = {
+    accent = Color3.fromRGB(0,180,60), bg = Color3.fromRGB(10,12,10),
+    text = Color3.fromRGB(180,255,180), transparency = 0, width = 480, height = 320,
+}
+local KEYBIND = {key = "G"}
+local THEME_THEMED = {} -- {inst, prop, field}
+local function themed(inst, prop, field) table.insert(THEME_THEMED, {inst, prop, field}) end
+local function applyTheme()
+    for _, t in ipairs(THEME_THEMED) do
+        pcall(function() t[1][t[2]] = THEME[t[3]] end)
+    end
+    win.BackgroundTransparency = THEME.transparency
+    win.Size = UDim2.new(0, THEME.width, 0, THEME.height)
+    titleBar.BackgroundColor3 = THEME.accent
+end
+themed(win, "BackgroundColor3", "bg")
+themed(ws, "Color", "accent")
+themed(inputBox, "TextColor3", "text")
+themed(prompt, "TextColor3", "accent")
+themed(outScroll, "ScrollBarImageColor3", "accent")
+
+local THEME_PRESETS = {
+    verde = {accent=Color3.fromRGB(0,180,60), bg=Color3.fromRGB(10,12,10), text=Color3.fromRGB(180,255,180)},
+    roxo  = {accent=Color3.fromRGB(150,60,255), bg=Color3.fromRGB(14,10,20), text=Color3.fromRGB(220,190,255)},
+    rosa  = {accent=Color3.fromRGB(255,105,180), bg=Color3.fromRGB(20,10,15), text=Color3.fromRGB(255,200,225)},
+    azul  = {accent=Color3.fromRGB(0,140,255), bg=Color3.fromRGB(8,12,20), text=Color3.fromRGB(180,215,255)},
+}
+local function parseThemeColor(tokens)
+    if #tokens >= 3 then
+        local r,g,b = tonumber(tokens[1]), tonumber(tokens[2]), tonumber(tokens[3])
+        if r and g and b then return Color3.fromRGB(math.clamp(r,0,255), math.clamp(g,0,255), math.clamp(b,0,255)) end
+    end
+    local hex = (tokens[1] or ""):match("^#?(%x%x%x%x%x%x)$")
+    if hex then return Color3.fromRGB(tonumber(hex:sub(1,2),16), tonumber(hex:sub(3,4),16), tonumber(hex:sub(5,6),16)) end
+end
+
+PLX.theme = function(args)
+    local sub = (args[1] or "help"):lower()
+    if sub == "help" then
+        println("theme preset <verde|roxo|rosa|azul>", COL.info)
+        println("theme accent|bg|text <#hex | r g b>", COL.info)
+        println("theme opacity <0-1>   (0 = opaco)", COL.info)
+        println("theme size <largura> <altura>", COL.info)
+        println("theme reset", COL.info)
+        return true, "theme help"
+    end
+    if sub == "preset" then
+        local p = THEME_PRESETS[(args[2] or ""):lower()]
+        if not p then return false, "preset invalido" end
+        for k, v in pairs(p) do THEME[k] = v end
+        applyTheme(); return true, "preset " .. args[2]
+    end
+    if sub == "accent" or sub == "bg" or sub == "text" then
+        local c = parseThemeColor({table.unpack(args, 2)})
+        if not c then return false, "uso: theme " .. sub .. " <#hex | r g b>" end
+        THEME[sub] = c; applyTheme(); return true, sub .. " atualizado"
+    end
+    if sub == "opacity" then
+        local n = tonumber(args[2]); if not n then return false, "uso: theme opacity <0-1>" end
+        THEME.transparency = math.clamp(n, 0, 0.9); applyTheme(); return true, "opacity " .. THEME.transparency
+    end
+    if sub == "size" then
+        local w, h = tonumber(args[2]), tonumber(args[3])
+        if not (w and h) then return false, "uso: theme size <w> <h>" end
+        THEME.width, THEME.height = math.clamp(w, 320, 900), math.clamp(h, 200, 700)
+        applyTheme(); return true, "tamanho " .. THEME.width .. "x" .. THEME.height
+    end
+    if sub == "reset" then
+        for k, v in pairs(THEME_PRESETS.verde) do THEME[k] = v end
+        THEME.transparency, THEME.width, THEME.height = 0, 480, 320
+        applyTheme(); return true, "tema resetado"
+    end
+    return false, "subcomando invalido (theme help)"
+end
+
+local function toggleTerminal()
+    local show = not win.Visible
+    win.Visible = show
+    restoreIcon.Visible = not show
+end
+local keybindConn
+local function bindKey()
+    if keybindConn then keybindConn:Disconnect() end
+    keybindConn = game:GetService("UserInputService").InputBegan:Connect(function(inp, gp)
+        if gp then return end
+        if inp.KeyCode.Name == KEYBIND.key then toggleTerminal() end
+    end)
+end
+bindKey()
+
+PLX.bind = function(args)
+    local k = args[1]
+    if not k then return true, "tecla atual: " .. KEYBIND.key end
+    local ok, kc = pcall(function() return Enum.KeyCode[k:upper()] end)
+    if not ok or not kc then return false, "tecla invalida (ex: G, F4, Insert)" end
+    KEYBIND.key = kc.Name; bindKey(); return true, "tecla = " .. kc.Name
+end
+
+-- ── Profile completo (substitui snapshot/apply) ──────────────
+local function colorTbl(c) return profileSafeEncode(c) end
+profileSnapshot = function(name)
+    local snap = {schema = "PLGS_PROFILE", version = 2, name = name, toggles = {}}
+    for _, e in ipairs(UI_TOGGLES) do snap.toggles[e.on] = toggleStates[e.on] == true end
+    snap.theme = {accent=colorTbl(THEME.accent), bg=colorTbl(THEME.bg), text=colorTbl(THEME.text),
+        transparency=THEME.transparency, width=THEME.width, height=THEME.height}
+    snap.keybind = KEYBIND.key
+    local esp = IY_ENV.PLESP
+    if esp then
+        snap.esp = {enabled = esp.enabled, color = esp.color and colorTbl(esp.color) or nil,
+            teamColors = profileSafeEncode(esp.teamColors), filter = esp.filter, teams = esp.teams,
+            mode = esp.mode, showName = esp.showName, showHealth = esp.showHealth,
+            showDistance = esp.showDistance, showWeapon = esp.showWeapon,
+            fill = esp.fill, outline = esp.outline, textSize = esp.textSize}
+    end
+    local sc = IY_ENV.SkinChangerMenu
+    if type(sc) == "table" and type(sc.State) == "table" then
+        snap.skin = {
+            state = profileSafeEncode(sc.State), weapons = profileSafeEncode(sc.ArmasAlvo or {}),
+            perWeapon = profileSafeEncode(sc.SkinsPorArma or {}),
+            sounds = profileSafeEncode(sc.SonsPorArma or {}),
+            meshes = profileSafeEncode(sc.MeshesPorArma or {}),
+            ambient = profileSafeEncode(sc.AmbienteState or {}),
+            tracers = profileSafeEncode(sc.TracerState or {}),
+            killstreak = profileSafeEncode(sc.SonsKillstreak or {}),
+        }
+    end
+    return snap
+end
+
+local function fillInPlace(dst, src)
+    if type(dst) ~= "table" or type(src) ~= "table" then return end
+    for k in pairs(dst) do dst[k] = nil end
+    for k, v in pairs(src) do dst[k] = v end
+end
+
+applyProfile = function(profile)
+    if type(profile) ~= "table" or profile.schema ~= "PLGS_PROFILE" then
+        return false, "formato de profile incompativel"
+    end
+    if type(profile.toggles) == "table" then
+        for _, e in ipairs(UI_TOGGLES) do
+            local v = profile.toggles[e.on]
+            if type(v) == "boolean" and (toggleStates[e.on] == true) ~= v then
+                if executeIY(v and e.on or e.off) then toggleStates[e.on] = v end
+            end
+        end
+    end
+    if type(profile.theme) == "table" then
+        local t = profile.theme
+        for _, f in ipairs({"accent","bg","text"}) do
+            local c = profileSafeDecode(t[f]); if typeof(c) == "Color3" then THEME[f] = c end
+        end
+        THEME.transparency = tonumber(t.transparency) or THEME.transparency
+        THEME.width = tonumber(t.width) or THEME.width
+        THEME.height = tonumber(t.height) or THEME.height
+        applyTheme()
+    end
+    if type(profile.keybind) == "string" then PLX.bind({profile.keybind}) end
+    if type(profile.esp) == "table" and IY_ENV.PLESP then
+        local e, s = IY_ENV.PLESP, profile.esp
+        for _, f in ipairs({"filter","mode","showName","showHealth","showDistance","showWeapon","fill","outline","textSize"}) do
+            if s[f] ~= nil then e[f] = s[f] end
+        end
+        e.teams = type(s.teams) == "table" and s.teams or e.teams
+        local c = profileSafeDecode(s.color); e.color = typeof(c) == "Color3" and c or nil
+        e.teamColors = type(s.teamColors) == "table" and profileSafeDecode(s.teamColors) or e.teamColors
+        PLX.esp({s.enabled and "on" or "off"})
+    end
+    if type(profile.skin) == "table" then
+        local sc = IY_ENV.SkinChangerMenu
+        if type(sc) == "table" and type(sc.State) == "table" then
+            local k = profile.skin
+            if type(k.state) == "table" then fillInPlace(sc.State, profileSafeDecode(k.state)) end
+            if type(k.weapons) == "table" then fillInPlace(sc.ArmasAlvo, profileSafeDecode(k.weapons)) end
+            if type(k.perWeapon) == "table" then fillInPlace(sc.SkinsPorArma, profileSafeDecode(k.perWeapon)) end
+            if type(k.sounds) == "table" then fillInPlace(sc.SonsPorArma, profileSafeDecode(k.sounds)) end
+            if type(k.meshes) == "table" then fillInPlace(sc.MeshesPorArma, profileSafeDecode(k.meshes)) end
+            if type(k.ambient) == "table" then fillInPlace(sc.AmbienteState, profileSafeDecode(k.ambient)) end
+            if type(k.tracers) == "table" then fillInPlace(sc.TracerState, profileSafeDecode(k.tracers)) end
+            if type(k.killstreak) == "table" then fillInPlace(sc.SonsKillstreak, profileSafeDecode(k.killstreak)) end
+            if type(sc.VerificarEAplicar) == "function" then pcall(sc.VerificarEAplicar, false) end
+        end
+    end
     return true
 end
 
