@@ -1,8 +1,3 @@
---[=[
---
---PLGS v6.0
---
---[=[
 -- ===================== INFINITE YIELD 6.4.2 =====================
 local __IYAlreadyLoaded = IY_LOADED and not _G.IY_DEBUG and type(cmds) == "table" and #cmds > 0 and type(execCmd) == "function"
 if not __IYAlreadyLoaded then
